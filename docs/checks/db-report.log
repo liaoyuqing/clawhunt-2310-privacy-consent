@@ -1,0 +1,18 @@
+server.version: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+server.encoding: UTF8
+server.timezone: Asia/Shanghai
+extensions: [('plpgsql', '1.0')]
+alembic.revision: 0001_privacy_consent
+table.privacy_policy_versions.columns: id, org_id, site_id, created_at, created_by, updated_at, deleted_at, version, title, content_md, summary, effective_at, status
+table.privacy_policy_versions.checks: ck_privacy_policy_versions_status, ck_privacy_policy_versions_summary_len
+table.privacy_consents.columns: id, org_id, site_id, created_at, created_by, updated_at, deleted_at, member_id, openid_hash, policy_version, action, scene, client_info, consented_at
+table.privacy_consents.checks: ck_privacy_consents_action, ck_privacy_consents_openid_hash_len, ck_privacy_consents_scene
+table.privacy_consent_bindings.columns: id, org_id, site_id, created_at, created_by, updated_at, deleted_at, openid_hash, member_id, bound_at
+table.privacy_consent_bindings.checks: ck_privacy_consent_bindings_openid_hash_len
+trigger.privacy_consent_bindings.trg_privacy_consent_bindings_append_only: DELETE
+trigger.privacy_consent_bindings.trg_privacy_consent_bindings_append_only: UPDATE
+trigger.privacy_consents.trg_privacy_consents_append_only: DELETE
+trigger.privacy_consents.trg_privacy_consents_append_only: UPDATE
+rows.privacy_policy_versions: 0
+rows.privacy_consents: 0
+rows.privacy_consent_bindings: 0

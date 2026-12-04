@@ -1,0 +1,11 @@
+[project]
+name = "clawhunt-2310-privacy-consent-api"
+version = "1.0.0"
+description = "Mini program privacy policy versions and append-only consent records"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:app.*"]

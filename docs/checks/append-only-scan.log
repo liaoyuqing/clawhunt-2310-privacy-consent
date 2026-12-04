@@ -1,0 +1,10 @@
+append-only source scan
+scope: app, migrations
+files scanned: 16
+patterns: update-consents, delete-consents, update-bindings, delete-bindings, orm-update-consent, orm-delete-consent
+
+matches: 0
+result: PASS - no UPDATE/DELETE statement targets the consent tables
+
+--- Select-String over app/ and migrations/ ---
+Select-String matches: 0
