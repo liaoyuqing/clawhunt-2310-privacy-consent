@@ -8,7 +8,6 @@ Three endpoints, all callable without an authenticated session:
 
 from __future__ import annotations
 
-from functools import lru_cache
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
@@ -16,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..cache import PolicyCache, get_policy_cache
 from ..config import get_settings
 from ..db import get_db
-from ..iam_stub import StubIamGateway, resolve_identity
+from ..iam_stub import get_iam_gateway, resolve_identity
 from . import repository, service
 from .models import utcnow
 from .schemas import ConsentCreate, ConsentCreatedOut, ConsentStatusOut, PolicyCurrentOut
@@ -24,9 +23,6 @@ from .schemas import ConsentCreate, ConsentCreatedOut, ConsentStatusOut, PolicyC
 router = APIRouter(prefix="/api/mini/privacy", tags=["mini-privacy"])
 
 
-@lru_cache(maxsize=1)
-def get_iam_gateway() -> StubIamGateway:
-    return StubIamGateway(get_settings().iam_stub_secret)
 
 
 @router.get("/policy/current", response_model=PolicyCurrentOut)

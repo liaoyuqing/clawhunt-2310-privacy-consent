@@ -67,3 +67,13 @@ class ConsentCreatedOut(BaseModel):
     openid_hash: str | None
     consented_at: datetime
     next_step: Literal["none", "limited_mode"]
+
+
+class OpenIdExchangeIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    code: str = Field(min_length=8, max_length=256)
+
+
+class OpenIdExchangeOut(BaseModel):
+    openid_token: str

@@ -87,13 +87,14 @@ def test_authenticated_consent_stores_member_id(client, seed_policy, member_head
     assert response.json()["member_id"] == str(member_id)
 
 
-def test_missing_identity_returns_400(client, seed_policy):
+def test_missing_credential_returns_401(client, seed_policy, consent_count):
     seed_policy("v1.0")
 
     response = _submit(client, {})
 
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "IDENTITY_REQUIRED"
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "MISSING_OPENID_TOKEN"
+    assert consent_count() == 0
 
 
 def test_invalid_action_is_rejected_by_schema(client, seed_policy, anonymous_headers, consent_count):

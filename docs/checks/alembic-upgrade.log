@@ -1,8 +1,28 @@
+alembic migration check
+database: rev_2310 (scratch database, PostgreSQL 16)
+
+## alembic upgrade head
+command: python -m alembic upgrade head
+
+[stderr]
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_privacy_consent, privacy policy versions and append-only consent records
- 
---- alembic current --- 
+EXIT_CODE=0
+
+## alembic current
+command: python -m alembic current
+
+0001_privacy_consent (head)
+[stderr]
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
-0001_privacy_consent (head)
+EXIT_CODE=0
+
+## alembic_version introspection (psycopg)
+
+columns of alembic_version: [('version_num', 'character varying')]
+rows in alembic_version: [('0001_privacy_consent',)]
+note: 0001_privacy_consent is the value of version_num, the table name stays alembic_version
+public tables: ['alembic_version', 'privacy_consent_bindings', 'privacy_consents', 'privacy_policy_versions']
+triggers: [('privacy_consent_bindings', 'trg_privacy_consent_bindings_append_only', 'DELETE'), ('privacy_consent_bindings', 'trg_privacy_consent_bindings_append_only', 'UPDATE'), ('privacy_consents', 'trg_privacy_consents_append_only', 'DELETE'), ('privacy_consents', 'trg_privacy_consents_append_only', 'UPDATE')]

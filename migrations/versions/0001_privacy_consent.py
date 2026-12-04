@@ -3,6 +3,11 @@
 Revision ID: 0001_privacy_consent
 Revises:
 Create Date: 2026-12-04 00:00:00
+
+``privacy_policy_versions`` and ``privacy_consents`` are the two tables the
+requirement asks for. ``privacy_consent_bindings`` is a minimal append-only
+mapping used only to attribute anonymous rows to a member after login; it
+carries no consent semantics (no version, action or scene).
 """
 
 from __future__ import annotations
@@ -116,11 +121,15 @@ def upgrade() -> None:
     op.execute(GUARD_FUNCTION)
     for table_name, trigger_sql in GUARD_TRIGGERS.items():
         op.execute(trigger_sql)
-        op.execute(
-            sa.text(
-                "COMMENT ON TABLE " + table_name + " IS 'append-only history, guarded by trigger'"
-            )
-        )
+
+    op.execute(
+        "COMMENT ON TABLE privacy_consents IS "
+        "'append-only consent history, guarded by trigger'"
+    )
+    op.execute(
+        "COMMENT ON TABLE privacy_consent_bindings IS "
+        "'append-only openid-to-member mapping, no consent semantics'"
+    )
 
 
 def downgrade() -> None:

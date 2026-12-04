@@ -23,16 +23,17 @@
 
 ## 目录结构
 
-```text
+```
 app/
   main.py                 ASGI 入口、异常处理器、/healthz
   config.py               环境变量配置（DATABASE_URL 缺失即报错，绝不回退 SQLite）
   db.py                   引擎与会话
   cache.py                可选 Redis 缓存（fail-open）
-  iam_stub.py             S2-IAM 的本地替身、openid 哈希、身份解析
+  iam_stub.py             S2-IAM / code2session 的本地替身、openid 签名凭据、身份解析
+  mini_auth.py            POST /api/mini/auth/openid-exchange（code 换签名凭据）
   markdown.py             Markdown → 白名单 HTML
   privacy/
-    models.py             三张表与公共审计字段
+    models.py             两张业务表 + 一张归属映射表，公共审计字段
     repository.py         只读查询
     service.py            版本发布、同意追加、状态计算、登录后绑定
     schemas.py            请求/响应模型
@@ -41,13 +42,12 @@ app/
 migrations/
   env.py                  DATABASE_URL 只从环境变量读取
   versions/0001_privacy_consent.py  建表、索引、只追加触发器
-tests/                    45 个用例，全部跑在真实 PostgreSQL 16 上
+tests/                    51 个用例，全部跑在真实 PostgreSQL 16 上
 scripts/
   db_report.py            服务端版本、迁移版本、表结构、触发器、行数
   scan_append_only.py     静态扫描：同意模块内不得出现 UPDATE/DELETE
-  smoke_api.py            三个接口的 HTTP 往返转录
-docs/checks/              交付时保存的原始命令输出
-```
+  smoke_api.py            接口 HTTP 往返转录（含凭据交换与伪造凭据 401）
+docs/checks/              交付时保存的原始命令输出```
 
 ## 数据模型
 
@@ -90,12 +90,23 @@ docs/checks/              交付时保存的原始命令输出
 
 ## 接口
 
-所有接口都在 `/api/mini/privacy` 前缀下，**未登录可调用**。身份来自请求头，二选一：
+`policy/current` 是公开接口，无需身份。`consent-status` 与 `consents` 需要**服务端签发的 openid 凭据**：未登录也可调用，但客户端不能自己声明 openid。
 
-- `X-Mini-OpenId`：登录 code 换取到的 openid 原值，服务端只保存其 SHA-256
-- `X-Mini-Member-Token`：登录后签发的会员令牌（本地替身格式见「登录对接点」）
+### POST /api/mini/auth/openid-exchange（先换凭据）
 
-两个都没有时返回 400 `IDENTITY_REQUIRED`，避免产生没有归属的同意记录。
+```json
+{ "code": "wx.login 返回的 code" }
+```
+
+服务端用 code 换取 openid（生产环境为微信 `code2session`），立刻计算 SHA-256，返回：
+
+```json
+{ "openid_token": "oid.<openid 的 SHA-256>.<HMAC-SHA256 签名>" }
+```
+
+之后的两个接口只认 `X-Mini-OpenId-Token: <openid_token>`（也接受 `Authorization: Bearer`）。签名由服务端 `IAM_STUB_SECRET` 生成，客户端无法伪造或改写载荷：缺失返回 401 `MISSING_OPENID_TOKEN`，签名或载荷不匹配返回 401 `INVALID_OPENID_TOKEN`，两种情况都不写入任何同意记录。
+
+会员登录后可选传 `X-Mini-Member-Token`（S2-IAM 会员令牌的本地替身），此时 `consent-status` 走会员视角。
 
 ### GET /api/mini/privacy/policy/current
 
@@ -156,9 +167,9 @@ docs/checks/              交付时保存的原始命令输出
 | 422 | `POLICY_VERSION_NOT_PUBLISHED` | 版本存在但仍是草稿 |
 | 422 | `POLICY_VERSION_UNKNOWN` | 版本不存在 |
 | 422 | `POLICY_VERSION_NOT_EFFECTIVE` | 已发布但 `effective_at` 尚未到达 |
-| 400 | `IDENTITY_REQUIRED` | 既无会员令牌也无 openid 头 |
-| 400 | `INVALID_OPENID` | openid 长度不在 6-128 之间 |
-| 401 | `INVALID_MEMBER_TOKEN` | 令牌格式或签名不匹配 |
+| 401 | `MISSING_OPENID_TOKEN` | 没有 openid 凭据（先调用 exchange） |
+| 401 | `INVALID_OPENID_TOKEN` | 凭据格式错误、签名不匹配或载荷被改写 |
+| 401 | `INVALID_MEMBER_TOKEN` | 会员令牌格式或签名不匹配 |
 
 请求体字段由 Pydantic 约束：`action` 仅 `agree`/`withdraw`，`scene` 仅三个枚举值，非法值由 FastAPI 直接返回 422。
 
@@ -175,11 +186,13 @@ docs/checks/              交付时保存的原始命令输出
 
 ## 登录对接点（S2-IAM）
 
-`app/iam_stub.py` 是 S2-IAM 的替身，接口形状即生产对接形状：
+`app/iam_stub.py` 是 S2-IAM 与微信 code2session 的替身，接口形状即生产对接形状：
 
-- 待接方法：`StubIamGateway.resolve_member(token) -> UUID`。生产环境替换为 S2-IAM 的令牌校验（令牌换会员 id、角色与数据范围），其余代码无需改动。
-- 本地令牌格式：`stub.<member-uuid>.<hmac-sha256(member-uuid)>`，密钥来自环境变量 `IAM_STUB_SECRET`，用 `hmac.compare_digest` 比较。
-- openid 只在内存中短暂存在，落库的是 `hash_openid(raw)` 的 SHA-256 十六进制。
+- 待接方法一：`StubIamGateway.exchange_code(code) -> str`。生产环境替换为微信 `code2session`（用 code 换 openid）。openid 永远由服务端从 code 换得，客户端无法指定。
+- 待接方法二：`StubIamGateway.resolve_member(token) -> UUID`。生产环境替换为 S2-IAM 的会员令牌校验（令牌换会员 id、角色与数据范围）。
+- 本地会员令牌格式：`stub.<member-uuid>.<hmac-sha256(member-uuid)>`，openid 凭据格式：`oid.<openid 的 SHA-256>.<hmac-sha256>`；两者都用 `IAM_STUB_SECRET` 签名，用 `hmac.compare_digest` 比较。
+- openid 只在内存中短暂存在，落库与进凭据的都只有 `hash_openid(raw)` 的 SHA-256 十六进制。
+- 替身只用于本地与测试；生产环境 `IAM_STUB_SECRET` 必须是随机长密钥，客户端也不允许直传 openid。
 
 登录成功后的必接一步：
 
@@ -229,6 +242,13 @@ alembic downgrade base     # 逆序删除触发器、函数与表
 
 迁移只从环境变量读取 `DATABASE_URL`（`migrations/env.py` 不解析 `alembic.ini` 中的连接串）。
 
+`alembic current` 打印的 `0001_privacy_consent` 是 **`alembic_version` 表 `version_num` 列的值（修订号）**，不是表名；表名始终是标准的 `alembic_version`。实测：
+
+```text
+columns of alembic_version: [('version_num', 'character varying')]
+rows in alembic_version: [('0001_privacy_consent',)]
+```
+
 ## 测试
 
 测试必须连接真实的 PostgreSQL 16，`TEST_DATABASE_URL` 缺失或不是 PostgreSQL 时直接失败，不会退化为 SQLite：
@@ -245,7 +265,7 @@ python -m pytest -v
 - 断言 `alembic_version` 为 `0001_privacy_consent`、三张表与两个触发器存在
 - 打印 `select version()` 的完整服务端版本串
 
-本机实测结果：**45 passed**（`docs/checks/pytest.log`，末尾 `EXIT_CODE=0`），服务端版本串 `PostgreSQL 16.16 on x86_64-pc-linux-gnu`。用例分布：
+本机实测结果：**51 passed**（`docs/checks/pytest.log`，末尾 `EXIT_CODE=0`），服务端版本串 `PostgreSQL 16.16 on x86_64-pc-linux-gnu`，使用独立测试库 `rev_2310`（避免与其它工单遗留的 `alembic_version` 冲突）。用例分布：
 
 | 文件 | 覆盖点 |
 | --- | --- |
@@ -257,6 +277,7 @@ python -m pytest -v
 | `tests/test_versioning.py` | `v1.10 > v1.9`、等价格式、非法版本 |
 | `tests/test_markdown.py` | 白名单标签、脚本转义、链接协议与属性注入 |
 | `tests/test_models.py` | 公共字段默认值、唯一约束、CHECK 约束 |
+| `tests/test_auth.py` | code 换凭据、无凭据 401、伪造签名 401、载荷改写 401、非法 code 422 |
 
 ## 证据文件
 
@@ -264,11 +285,11 @@ python -m pytest -v
 
 | 文件 | 内容 |
 | --- | --- |
-| `pytest.log` | `python -m pytest -v -s` 完整输出，含服务端版本串、迁移日志、逐用例结果、`EXIT_CODE=0` |
-| `alembic-upgrade.log` | 空 schema 上执行 `alembic upgrade head` 与 `alembic current` |
-| `db-report.log` | 服务端版本、编码、时区、扩展、迁移版本、三表列与 CHECK、四个触发器、行数 |
-| `append-only-scan.log` | 静态扫描与 PowerShell `Select-String` 的零命中结果 |
-| `api-smoke.log` | 三个接口的完整 HTTP 往返：当前版本、匿名同意、草稿被拒 422、发布后 `need_reconsent`、撤回 `limited_mode`、绑定后会员视角 |
+| `pytest.log` | `python -m pytest -v -s` 完整输出（数据库 `rev_2310`），含服务端版本串、迁移日志、逐用例结果、`EXIT_CODE=0` |
+| `alembic-upgrade.log` | 空 schema 上执行 `alembic upgrade head`、`alembic current`，以及 `alembic_version` 的列/行实测 |
+| `db-report.log` | 服务端版本与数据库名、编码、时区、扩展（含可用 pgvector 0.8.7）、迁移版本、三表列与 CHECK、四个触发器、行数 |
+| `append-only-scan.log` | 静态扫描的零命中结果（17 个文件） |
+| `api-smoke.log` | HTTP 往返：code 换凭据、伪造凭据 401、当前版本、匿名同意、草稿被拒 422、发布后 `need_reconsent`、撤回 `limited_mode`、绑定后会员视角 |
 
 复现方式：
 
@@ -281,7 +302,8 @@ python scripts/smoke_api.py
 ## 已知边界
 
 - 本仓库只实现隐私指引与同意记录，不含会员注册、小程序端页面与后台管理界面；版本创建/发布通过 `service` 层函数被后台调用。
-- 会员令牌校验是本地替身，生产必须替换为 S2-IAM 的真实校验；替换点只有一个方法。
+- 会员令牌与 openid 凭据都是本地替身：生产必须把 `StubIamGateway.exchange_code` 换成微信 `code2session`，并把 `resolve_member` 换成 S2-IAM 校验；替换点是这两个方法。
+- 同意记录只追加，登录后的归属通过最小的 `privacy_consent_bindings` 映射表表达；该表不含 `policy_version`/`action`/`scene` 等同意业务字段，两张业务表严格按需求字段落地（对照见正文）。
 - 同意记录的读取按 `org_id`/`site_id` 之外的会员维度聚合，跨租户隔离依赖上层传入的 `ORG_ID`/`SITE_ID` 与查询条件，本模块未做租户过滤（单租户进程内运行）。
 - 没有强约束「同一时刻只有一个草稿」，发布顺序由运营流程保证；`current` 始终取最大已发布版本，避免误发布低版本影响线上。
 - Redis 缓存是尽力而为：缓存故障只会退化为每次读库，不影响正确性。

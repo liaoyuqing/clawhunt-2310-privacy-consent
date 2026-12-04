@@ -36,7 +36,12 @@ os.environ.setdefault("IAM_STUB_SECRET", "local-test-secret-0123456789abcdef")
 os.environ.setdefault("POLICY_CACHE_TTL_SECONDS", "30")
 
 from app.config import get_settings  # noqa: E402  (environment must be set first)
-from app.iam_stub import StubIamGateway, hash_openid  # noqa: E402
+from app.iam_stub import (  # noqa: E402
+    MEMBER_TOKEN_HEADER,
+    OPENID_TOKEN_HEADER,
+    StubIamGateway,
+    hash_openid,
+)
 from app.privacy import service  # noqa: E402
 from app.privacy.models import utcnow  # noqa: E402
 
@@ -137,9 +142,8 @@ def member_id() -> UUID:
 
 
 @pytest.fixture()
-def member_headers(member_id: UUID) -> dict[str, str]:
-    gateway = StubIamGateway(get_settings().iam_stub_secret)
-    return {"X-Mini-Member-Token": gateway.sign(member_id)}
+def gateway() -> StubIamGateway:
+    return StubIamGateway(get_settings().iam_stub_secret)
 
 
 @pytest.fixture()
@@ -153,8 +157,18 @@ def openid_hash(openid: str) -> str:
 
 
 @pytest.fixture()
-def anonymous_headers(openid: str) -> dict[str, str]:
-    return {"X-Mini-OpenId": openid}
+def openid_token(openid: str, gateway: StubIamGateway) -> str:
+    return gateway.issue_openid_token(openid)
+
+
+@pytest.fixture()
+def anonymous_headers(openid_token: str) -> dict[str, str]:
+    return {OPENID_TOKEN_HEADER: openid_token}
+
+
+@pytest.fixture()
+def member_headers(member_id: UUID, gateway: StubIamGateway, openid_token: str) -> dict[str, str]:
+    return {MEMBER_TOKEN_HEADER: gateway.sign(member_id), OPENID_TOKEN_HEADER: openid_token}
 
 
 @pytest.fixture()

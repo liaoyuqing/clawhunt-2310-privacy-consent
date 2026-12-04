@@ -20,12 +20,11 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import get_session_factory
-from app.iam_stub import StubIamGateway, hash_openid
+from app.iam_stub import StubIamGateway
 from app.main import app
 from app.privacy import service
 from app.privacy.models import utcnow
 
-OPENID = "fictional-smoke-openid"
 MEMBER_ID = UUID("11111111-2222-4333-8444-555555555555")
 TABLES = "privacy_consents, privacy_consent_bindings, privacy_policy_versions"
 
@@ -45,9 +44,12 @@ def show(method: str, path: str, response) -> None:
 def main() -> int:
     reset()
     client = TestClient(app)
-    anonymous = {"X-Mini-OpenId": OPENID}
     gateway = StubIamGateway(get_settings().iam_stub_secret)
-    member = {"X-Mini-Member-Token": gateway.sign(MEMBER_ID)}
+    exchanged = client.post("/api/mini/auth/openid-exchange", json={"code": "fictional-smoke-login-code"})
+    show("POST", "/api/mini/auth/openid-exchange (code -> signed openid token)", exchanged)
+    openid_token = exchanged.json()["openid_token"]
+    anonymous = {"X-Mini-OpenId-Token": openid_token}
+    member = {"X-Mini-Member-Token": gateway.sign(MEMBER_ID), "X-Mini-OpenId-Token": openid_token}
 
     print("== seed policy versions ==")
     with get_session_factory()() as session:
@@ -82,6 +84,19 @@ def main() -> int:
     print("")
 
     show("GET", "/api/mini/privacy/policy/current", client.get("/api/mini/privacy/policy/current"))
+
+    forged = {
+        "X-Mini-OpenId-Token": "oid." + "0" * 64 + "." + "f" * 64,
+    }
+    show(
+        "POST",
+        "/api/mini/privacy/consents (forged openid token is rejected)",
+        client.post(
+            "/api/mini/privacy/consents",
+            json={"policy_version": "v1.0", "action": "agree", "scene": "first_launch"},
+            headers=forged,
+        ),
+    )
 
     first = client.post(
         "/api/mini/privacy/consents",
@@ -119,7 +134,8 @@ def main() -> int:
     show("POST", "/api/mini/privacy/consents (withdraw v1.1)", withdraw)
 
     with get_session_factory()() as session:
-        bound = service.bind_consents_to_member(session, hash_openid(OPENID), MEMBER_ID)
+        # The openid hash is read from the server-issued token, never guessed.
+        bound = service.bind_consents_to_member(session, openid_token.split(".")[1], MEMBER_ID)
     print("bind_consents_to_member -> " + json.dumps(bound, ensure_ascii=False))
     print("")
     show("GET", "/api/mini/privacy/consent-status (member view after bind)", client.get("/api/mini/privacy/consent-status", headers=member))

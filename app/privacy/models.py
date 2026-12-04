@@ -98,8 +98,9 @@ class PrivacyConsent(TenantAuditMixin, Base):
 class PrivacyConsentBinding(TenantAuditMixin, Base):
     """Append-only link between an anonymous openid hash and a member.
 
-    Consent rows are never rewritten, so the member link lives in this separate
-    append-only table; reads combine both sources.
+    This is a minimal mapping table, not a consent table: it has no version,
+    action or scene column. Consent rows are never rewritten, so the member
+    link lives here and reads combine both sources.
     """
 
     __tablename__ = "privacy_consent_bindings"

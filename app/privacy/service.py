@@ -196,10 +196,12 @@ def build_consent_status(
 ) -> dict:
     moment = now or utcnow()
     current = repository.get_current_policy(db, moment)
+    # Member view: own rows plus bound openids. The live openid token is only
+    # used for the anonymous view, so AC-4 still goes through the binding.
     history = repository.list_consents(
         db,
         member_id=identity.member_id,
-        openid_hash=identity.openid_hash,
+        openid_hash=identity.openid_hash if identity.member_id is None else None,
     )
     latest = history[0] if history else None
     latest_agree = next((row for row in history if row.action == "agree"), None)

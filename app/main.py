@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from .db import get_engine
 from .iam_stub import IdentityError
+from .mini_auth import router as mini_auth_router
 from .privacy.router import router as privacy_router
 from .privacy.service import PrivacyError
 
@@ -17,6 +18,7 @@ app = FastAPI(
     description="Privacy policy versions, consent status and append-only consent records.",
 )
 app.include_router(privacy_router)
+app.include_router(mini_auth_router)
 
 
 @app.exception_handler(PrivacyError)

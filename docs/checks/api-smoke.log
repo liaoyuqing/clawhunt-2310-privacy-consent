@@ -1,3 +1,10 @@
+command: python scripts/smoke_api.py
+
+POST /api/mini/auth/openid-exchange (code -> signed openid token) -> 200
+{
+  "openid_token": "oid.9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd.a8481151b467969c6438de5147c82047c6584480e0f5590bcdbf5a79e1dbf09a"
+}
+
 == seed policy versions ==
 seeded v1.0 (published), v1.1 (draft), v1.2 (draft)
 
@@ -7,19 +14,27 @@ GET /api/mini/privacy/policy/current -> 200
   "title": "会员空间隐私指引",
   "summary": "说明会员资料与联系方式的处理方式，可在设置中撤回同意。",
   "content_html": "<h1>会员空间隐私指引</h1>\n<ul><li>收集会员资料</li><li>仅用于会员服务</li></ul>\n<p><strong>提示</strong>：可随时撤回同意。</p>",
-  "effective_at": "2026-11-04T23:25:01.262013+08:00",
+  "effective_at": "2026-11-05T00:54:18.796059+08:00",
   "status": "published"
+}
+
+POST /api/mini/privacy/consents (forged openid token is rejected) -> 401
+{
+  "error": {
+    "code": "INVALID_OPENID_TOKEN",
+    "message": "openid token signature does not match"
+  }
 }
 
 POST /api/mini/privacy/consents (agree v1.0, anonymous) -> 201
 {
-  "id": "0c29c58a-6759-47dc-b83f-0f3cc4c66bca",
+  "id": "03700fdf-ba24-483f-8282-c13f08c1e68d",
   "policy_version": "v1.0",
   "action": "agree",
   "scene": "first_launch",
   "member_id": null,
-  "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228",
-  "consented_at": "2026-12-04T23:25:04.619714+08:00",
+  "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
+  "consented_at": "2026-12-05T00:54:22.217557+08:00",
   "next_step": "none"
 }
 
@@ -27,17 +42,17 @@ GET /api/mini/privacy/consent-status (anonymous) -> 200
 {
   "identity": {
     "member_id": null,
-    "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228",
+    "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
     "authenticated": false
   },
   "current_version": "v1.0",
   "latest_agreed_version": "v1.0",
   "last_consent": {
-    "id": "0c29c58a-6759-47dc-b83f-0f3cc4c66bca",
+    "id": "03700fdf-ba24-483f-8282-c13f08c1e68d",
     "policy_version": "v1.0",
     "action": "agree",
     "scene": "first_launch",
-    "consented_at": "2026-12-04T23:25:04.619714+08:00",
+    "consented_at": "2026-12-05T00:54:22.217557+08:00",
     "client_info": null
   },
   "need_reconsent": false,
@@ -58,17 +73,17 @@ GET /api/mini/privacy/consent-status (after v1.1 published) -> 200
 {
   "identity": {
     "member_id": null,
-    "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228",
+    "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
     "authenticated": false
   },
   "current_version": "v1.1",
   "latest_agreed_version": "v1.0",
   "last_consent": {
-    "id": "0c29c58a-6759-47dc-b83f-0f3cc4c66bca",
+    "id": "03700fdf-ba24-483f-8282-c13f08c1e68d",
     "policy_version": "v1.0",
     "action": "agree",
     "scene": "first_launch",
-    "consented_at": "2026-12-04T23:25:04.619714+08:00",
+    "consented_at": "2026-12-05T00:54:22.217557+08:00",
     "client_info": null
   },
   "need_reconsent": true,
@@ -77,45 +92,45 @@ GET /api/mini/privacy/consent-status (after v1.1 published) -> 200
 
 POST /api/mini/privacy/consents (agree v1.1 after publish) -> 201
 {
-  "id": "a0c81775-0cc1-4c89-9076-b6c95064deed",
+  "id": "90e924bb-e978-4063-a526-381d7e113ba3",
   "policy_version": "v1.1",
   "action": "agree",
   "scene": "version_update",
   "member_id": null,
-  "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228",
-  "consented_at": "2026-12-04T23:25:08.443742+08:00",
+  "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
+  "consented_at": "2026-12-05T00:54:26.380042+08:00",
   "next_step": "none"
 }
 
 POST /api/mini/privacy/consents (withdraw v1.1) -> 201
 {
-  "id": "96fd7bab-5704-4be7-ac98-aabd37a8caf4",
+  "id": "8ee9886d-91f1-4d47-8040-6b5ee7346c61",
   "policy_version": "v1.1",
   "action": "withdraw",
   "scene": "settings",
   "member_id": null,
-  "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228",
-  "consented_at": "2026-12-04T23:25:09.541754+08:00",
+  "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
+  "consented_at": "2026-12-05T00:54:27.581266+08:00",
   "next_step": "limited_mode"
 }
 
-bind_consents_to_member -> {"openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228", "member_id": "11111111-2222-4333-8444-555555555555", "linked_consents": 3}
+bind_consents_to_member -> {"openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd", "member_id": "11111111-2222-4333-8444-555555555555", "linked_consents": 3}
 
 GET /api/mini/privacy/consent-status (member view after bind) -> 200
 {
   "identity": {
     "member_id": "11111111-2222-4333-8444-555555555555",
-    "openid_hash": null,
+    "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd",
     "authenticated": true
   },
   "current_version": "v1.1",
   "latest_agreed_version": "v1.1",
   "last_consent": {
-    "id": "96fd7bab-5704-4be7-ac98-aabd37a8caf4",
+    "id": "8ee9886d-91f1-4d47-8040-6b5ee7346c61",
     "policy_version": "v1.1",
     "action": "withdraw",
     "scene": "settings",
-    "consented_at": "2026-12-04T23:25:09.541754+08:00",
+    "consented_at": "2026-12-05T00:54:27.581266+08:00",
     "client_info": null
   },
   "need_reconsent": true,
@@ -123,8 +138,9 @@ GET /api/mini/privacy/consent-status (member view after bind) -> 200
 }
 
 privacy_consents rows after the run (member_id stays NULL, binding lives in its own table):
-  {"policy_version": "v1.0", "action": "agree", "scene": "first_launch", "member_id": null, "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228"}
-  {"policy_version": "v1.1", "action": "agree", "scene": "version_update", "member_id": null, "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228"}
-  {"policy_version": "v1.1", "action": "withdraw", "scene": "settings", "member_id": null, "openid_hash": "2277806d75a19002e9bda38cf2a55a4b11c91fd536fbfcb3c12e70603b6eb228"}
+  {"policy_version": "v1.0", "action": "agree", "scene": "first_launch", "member_id": null, "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd"}
+  {"policy_version": "v1.1", "action": "agree", "scene": "version_update", "member_id": null, "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd"}
+  {"policy_version": "v1.1", "action": "withdraw", "scene": "settings", "member_id": null, "openid_hash": "9ec49834a07f4e5ec9d367028a12cb9a1ea147d918ec5ade93bc69ff3e9136cd"}
 
 demo rows removed; database reset
+EXIT_CODE=0

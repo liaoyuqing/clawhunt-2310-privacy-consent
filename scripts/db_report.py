@@ -22,17 +22,26 @@ def main() -> int:
 
     with engine.connect() as connection:
         version = connection.execute(text("select version()")).scalar_one()
+        database = connection.execute(text("select current_database()")).scalar_one()
         extensions = connection.execute(
             text("select extname, extversion from pg_extension order by extname")
+        ).all()
+        available = connection.execute(
+            text(
+                "select name, default_version from pg_available_extensions "
+                "where name in ('vector', 'plpgsql') order by name"
+            )
         ).all()
         revision = connection.execute(text("select version_num from alembic_version")).scalar_one()
         server_encoding = connection.execute(text("show server_encoding")).scalar_one()
         timezone = connection.execute(text("show timezone")).scalar_one()
 
     print("server.version: " + version)
+    print("server.database: " + str(database))
     print("server.encoding: " + str(server_encoding))
     print("server.timezone: " + str(timezone))
     print("extensions: " + repr(extensions))
+    print("extensions.available: " + repr(available))
     print("alembic.revision: " + revision)
 
     inspector = inspect(engine)
